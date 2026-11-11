@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireRole } from '@/lib/api-auth';
 
 
 export const dynamic = 'force-dynamic';
@@ -16,8 +17,11 @@ interface PaginatedResponse {
   };
 }
 
-export async function GET(req: NextRequest): Promise<NextResponse<PaginatedResponse | { error: string }>> {
+export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
+    const auth = await requireRole('ADMIN');
+    if (auth.response) return auth.response;
+
     const searchParams = req.nextUrl.searchParams;
     
     // Pagination parameters

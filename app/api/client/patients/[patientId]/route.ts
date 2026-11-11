@@ -106,29 +106,30 @@ export async function PATCH(
 
     const { patientId } = await params;
 
-    const accessDenied = await requirePatientAccess(patientId, session.user.id);
+    // Editing requires EDIT/FULL_ACCESS — VIEW-only family members can't write.
+    const accessDenied = await requirePatientAccess(patientId, session.user.id, { write: true });
     if (accessDenied) return accessDenied;
 
     const data = await req.json();
 
-    // Update patient
+    // Only touch fields that were actually sent, so a partial update can't
+    // wipe out e.g. the date of birth.
+    const fields = [
+      'firstName', 'lastName', 'email', 'phone', 'biologicalGender', 'heightCm',
+      'weightKg', 'timezone', 'medicalConditions', 'medications',
+      'emergencyContact', 'emergencyPhone',
+    ] as const;
+    const updateData: Record<string, unknown> = {};
+    for (const field of fields) {
+      if (data[field] !== undefined) updateData[field] = data[field];
+    }
+    if (data.dateOfBirth !== undefined) {
+      updateData.dateOfBirth = data.dateOfBirth ? new Date(data.dateOfBirth) : null;
+    }
+
     const patient = await prisma.patient.update({
       where: { id: patientId },
-      data: {
-        firstName: data.firstName,
-        lastName: data.lastName,
-        email: data.email,
-        phone: data.phone,
-        dateOfBirth: data.dateOfBirth ? new Date(data.dateOfBirth) : null,
-        biologicalGender: data.biologicalGender,
-        heightCm: data.heightCm,
-        weightKg: data.weightKg,
-        timezone: data.timezone,
-        medicalConditions: data.medicalConditions,
-        medications: data.medications,
-        emergencyContact: data.emergencyContact,
-        emergencyPhone: data.emergencyPhone,
-      },
+      data: updateData,
     });
 
     return NextResponse.json(patient, { status: 200 });

@@ -22,10 +22,11 @@ export async function GET(request: NextRequest) {
   try {
     // Query all comments for this post from Sanity
     const comments = await client.fetch(
-      `*[_type == "comment" && post._ref == $postId] | order(timestamp desc) {
+      // Never expose commenter emails publicly, and hide comments a moderator
+      // has flagged or rejected.
+      `*[_type == "comment" && post._ref == $postId && flagged != true] | order(timestamp desc) {
         _id,
         author,
-        email,
         content,
         timestamp,
         likes,
@@ -73,6 +74,20 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (typeof author !== 'string' || author.trim().length < 2 || author.length > 100) {
+      return NextResponse.json(
+        { error: 'Name must be between 2 and 100 characters' },
+        { status: 400 }
+      )
+    }
+
+    // Only allow comments on real posts — postId is also patched below, so
+    // without this check any Sanity document could be modified.
+    const post = await client.fetch(`*[_type == "post" && _id == $postId][0]._id`, { postId })
+    if (!post) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 })
+    }
+
     // Create comment document in Sanity
     const newComment = await client.create({
       _type: 'comment',
@@ -86,6 +101,8 @@ export async function POST(request: NextRequest) {
       timestamp: new Date().toISOString(),
       likes: 0,
       isVerified: false,
+      isApproved: false,
+      flagged: false,
     })
 
     // Also add the comment reference to the post's comments array
@@ -102,7 +119,6 @@ export async function POST(request: NextRequest) {
       comment: {
         _id: newComment._id,
         author: newComment.author,
-        email: newComment.email,
         content: newComment.content,
         timestamp: newComment.timestamp,
         likes: newComment.likes,
@@ -124,7 +140,7 @@ export async function PUT(request: NextRequest) {
     const body = await request.json()
     const { commentId, action } = body // action: 'like' or 'unlike'
 
-    if (!commentId || !action) {
+    if (!commentId || (action !== 'like' && action !== 'unlike')) {
       return NextResponse.json(
         { error: 'Missing required fields' },
         { status: 400 }

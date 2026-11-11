@@ -29,6 +29,8 @@ export async function GET(
           select: { id: true, name: true, email: true, image: true },
         },
         comments: {
+          // Internal staff notes are only visible to admins.
+          where: session.user.role === "ADMIN" ? {} : { isInternal: false },
           include: {
             author: {
               select: { id: true, name: true, email: true, image: true },

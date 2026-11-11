@@ -78,6 +78,7 @@ export default function StaffDashboard() {
   }, [status, session]);
 
   useEffect(() => {
+    if (status === "loading") return;
     if (
       status === "unauthenticated" ||
       (session?.user?.role !== "CAREGIVER" && session?.user?.role !== "ADMIN")

@@ -58,6 +58,12 @@ export async function POST(req: NextRequest) {
     if (!fam) {
       return NextResponse.json({ error: 'Patient is not linked to you' }, { status: 403 });
     }
+    if (fam.accessLevel === 'VIEW') {
+      return NextResponse.json(
+        { error: 'You do not have permission to add records to this patient' },
+        { status: 403 }
+      );
+    }
 
     const appointment = await prisma.medicalAppointment.create({
       data: {

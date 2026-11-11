@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { InvoiceStatus } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,8 +41,11 @@ export async function GET(
       }
     }
 
-    // Mark as viewed if not yet
-    if (invoice.status === 'SENT' || invoice.status === 'GENERATED') {
+    // Mark as viewed the first time the client (not an admin) opens it
+    if (
+      session.user.role !== 'ADMIN' &&
+      (invoice.status === 'SENT' || invoice.status === 'GENERATED')
+    ) {
       await prisma.invoice.update({
         where: { id: invoiceId },
         data: { status: 'VIEWED' },
@@ -81,7 +85,19 @@ export async function PATCH(
     }
 
     const updateData: any = {};
-    if (status) updateData.status = status;
+    if (status) {
+      if (!Object.values(InvoiceStatus).includes(status)) {
+        return NextResponse.json({ error: 'Invalid invoice status' }, { status: 400 });
+      }
+      updateData.status = status;
+      if (status === 'PAID' && !invoice.paidAt) updateData.paidAt = new Date();
+    }
+    if (action && action !== 'send' && action !== 'markPaid') {
+      return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+    }
+    if (Object.keys(updateData).length === 0 && !action) {
+      return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
+    }
     if (action === 'send') { updateData.status = 'SENT'; updateData.sentAt = new Date(); }
     if (action === 'markPaid') { updateData.status = 'PAID'; updateData.paidAt = new Date(); }
 

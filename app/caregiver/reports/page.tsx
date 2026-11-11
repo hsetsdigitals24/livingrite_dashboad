@@ -43,6 +43,9 @@ export default function ReportsPage() {
   });
 
   useEffect(() => {
+    // Wait for the session to resolve before deciding to redirect, otherwise
+    // every visit bounces to /dashboard while the session is still loading.
+    if (status === 'loading') return;
     if (
       status === 'unauthenticated' ||
       (session?.user?.role !== 'CAREGIVER' && session?.user?.role !== 'ADMIN')
@@ -58,7 +61,7 @@ export default function ReportsPage() {
     try {
       setLoading(true);
       // Fetch bookings for this caregiver's clients
-      const response = await fetch('/api/bookings');
+      const response = await fetch('/api/caregiver/reports');
       if (response.ok) {
         const data = await response.json();
         // Filter only scheduled/completed bookings

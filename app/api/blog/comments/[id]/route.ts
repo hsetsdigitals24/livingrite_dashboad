@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { client } from '@/sanity/lib/client'
 import { sendEmail } from '@/lib/email'
+import { requireRole } from '@/lib/api-auth'
+
+// Only operate on documents that really are comments, so these endpoints can't
+// be used to modify or delete arbitrary Sanity documents (posts, authors, ...).
+async function isComment(id: string): Promise<boolean> {
+  const found = await client.fetch(`*[_type == "comment" && _id == $id][0]._id`, { id })
+  return Boolean(found)
+}
 
 export const dynamic = 'force-dynamic'
 
@@ -13,8 +21,15 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireRole('ADMIN')
+    if (auth.response) return auth.response
+
     const { id } = await params
     const { action } = await req.json() // 'approve', 'reject', 'flag'
+
+    if (!(await isComment(id))) {
+      return NextResponse.json({ error: 'Comment not found' }, { status: 404 })
+    }
 
     if (!action) {
       return NextResponse.json(
@@ -67,9 +82,7 @@ export async function PATCH(
     )
   } catch (error) {
     console.error('Error updating comment:', error)
-    const message =
-      error instanceof Error ? error.message : 'Failed to update comment'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: 'Failed to update comment' }, { status: 500 })
   }
 }
 
@@ -82,7 +95,14 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireRole('ADMIN')
+    if (auth.response) return auth.response
+
     const { id } = await params
+
+    if (!(await isComment(id))) {
+      return NextResponse.json({ error: 'Comment not found' }, { status: 404 })
+    }
 
     await client.delete(id)
 
@@ -92,8 +112,6 @@ export async function DELETE(
     )
   } catch (error) {
     console.error('Error deleting comment:', error)
-    const message =
-      error instanceof Error ? error.message : 'Failed to delete comment'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: 'Failed to delete comment' }, { status: 500 })
   }
 }

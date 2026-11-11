@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import crypto from "crypto";
 
 export async function POST(request: NextRequest) {
   try {
@@ -36,8 +37,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Verify user owns this booking
-    if (booking.userId !== session.user.id) {
+    // Verify user owns this booking (admins may generate for any booking)
+    const isAdmin = session.user.role === "ADMIN";
+    if (booking.userId !== session.user.id && !isAdmin) {
       return NextResponse.json(
         { error: "Forbidden" },
         { status: 403 }
@@ -53,9 +55,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(existingInvoice);
     }
 
-    // Determine amount
-    let amount = customAmount || 0;
+    // Determine amount. Only admins may set a custom amount — otherwise a
+    // client could invoice (and pay) whatever they like.
+    let amount = isAdmin ? Number(customAmount) || 0 : 0;
     let currency = "NGN";
+    let invoiceServiceId: string | null = booking.serviceId;
 
     if (serviceId) {
       const service = await prisma.service.findUnique({
@@ -65,7 +69,15 @@ export async function POST(request: NextRequest) {
       if (service && service.basePrice) {
         amount = service.basePrice;
         currency = service.currency || "NGN";
+        invoiceServiceId = service.id;
       }
+    }
+
+    if (!amount || amount <= 0) {
+      return NextResponse.json(
+        { error: "Unable to determine invoice amount" },
+        { status: 400 }
+      );
     }
 
     // Generate invoice number: INV-YYYY-MM-DD-XXXXX
@@ -73,9 +85,7 @@ export async function POST(request: NextRequest) {
     const year = today.getFullYear();
     const month = String(today.getMonth() + 1).padStart(2, "0");
     const day = String(today.getDate()).padStart(2, "0");
-    const random = Math.floor(Math.random() * 10000)
-      .toString()
-      .padStart(5, "0");
+    const random = crypto.randomBytes(3).toString("hex").toUpperCase();
     const invoiceNumber = `INV-${year}-${month}-${day}-${random}`;
 
     // Calculate due date (30 days from now)
@@ -90,6 +100,8 @@ export async function POST(request: NextRequest) {
         amount,
         totalAmount: amount,
         currency,
+        clientId: booking.userId,
+        serviceId: invoiceServiceId,
         status: "SENT",
         dueAt: dueDate,
       },

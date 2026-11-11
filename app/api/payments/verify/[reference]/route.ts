@@ -34,6 +34,7 @@ export async function GET(
           select: {
             id: true,
             userId: true,
+            invoice: { select: { id: true, status: true } },
           },
         },
       },
@@ -58,7 +59,7 @@ export async function GET(
     }
 
     // Call Paystack API to verify transaction
-    const paystackUrl = `https://api.paystack.co/transaction/verify/${reference}`;
+    const paystackUrl = `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`;
     const paystackResponse = await fetch(paystackUrl, {
       method: 'GET',
       headers: {
@@ -85,15 +86,38 @@ export async function GET(
     const paystackData = await paystackResponse.json();
     const transaction = paystackData.data;
 
-    // Update payment if transaction is successful
-    if (transaction.status === 'success') {
+    // Update payment if transaction is successful AND the charged amount
+    // matches what we expect (the amount is set client-side in inline checkout).
+    const amountMatches =
+      Number(transaction?.amount) === Math.round(payment.amount * 100) &&
+      (!transaction?.currency || !payment.currency || transaction.currency === payment.currency);
+
+    if (transaction?.status === 'success' && !amountMatches) {
+      console.error('[Payment verify] Amount mismatch', {
+        reference,
+        expected: Math.round(payment.amount * 100),
+        paid: transaction.amount,
+      });
+    }
+
+    if (transaction?.status === 'success' && amountMatches) {
+      const paidAt = new Date(transaction.paid_at || Date.now());
       await prisma.payment.update({
         where: { id: payment.id },
         data: {
           status: 'PAID',
-          paidAt: new Date(transaction.paid_at),
+          paidAt,
         },
       });
+
+      // Keep the invoice in sync (the webhook does the same; this covers the
+      // case where verification runs first).
+      if (payment.booking.invoice && payment.booking.invoice.status !== 'PAID') {
+        await prisma.invoice.update({
+          where: { id: payment.booking.invoice.id },
+          data: { status: 'PAID', paidAt },
+        });
+      }
 
       return NextResponse.json(
         {
@@ -124,8 +148,6 @@ export async function GET(
     );
   } catch (error) {
     console.error('Error verifying payment:', error);
-    const message =
-      error instanceof Error ? error.message : 'Failed to verify payment';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to verify payment' }, { status: 500 });
   }
 }

@@ -1,10 +1,35 @@
 import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
+
+// Cal.com signs the raw body with HMAC-SHA256 using the webhook secret and
+// sends the hex digest in `X-Cal-Signature-256`. Fail closed when no secret is
+// configured — an unsigned endpoint lets anyone create/cancel bookings.
+function verifySignature(rawBody: string, signature: string | null): boolean {
+  const secret = process.env.CALCOM_WEBHOOK_SECRET;
+  if (!secret) {
+    console.error("CALCOM_WEBHOOK_SECRET not set — rejecting Cal.com webhook");
+    return false;
+  }
+  if (!signature) return false;
+  const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signature);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const rawBody = await req.text();
+    if (!verifySignature(rawBody, req.headers.get("x-cal-signature-256"))) {
+      return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+    }
+
+    const body = JSON.parse(rawBody);
     const { triggerEvent, payload } = body;
+    if (!payload) {
+      return NextResponse.json({ received: true });
+    }
 
     const {
       uid,
@@ -17,8 +42,8 @@ export async function POST(req: NextRequest) {
       customInputs,
     } = payload;
 
-    const attendeeEmail = attendees[0]?.email || null;
-    const attendeeName = attendees[0]?.name || null;
+    const attendeeEmail = attendees?.[0]?.email?.trim().toLowerCase() || null;
+    const attendeeName = attendees?.[0]?.name || null;
     const attendeeTimeZone = attendees?.[0]?.timeZone || null;
     const note = additionalNotes || description || null;
 
@@ -60,12 +85,15 @@ async function handleBookingCreated(data: any) {
   const scheduledAt = new Date(startTime);
 
   try {
-    // Upsert user by email
-    const user = await prisma.user.upsert({
-      where: { email: attendeeEmail },
-      update: { name: attendeeName },
-      create: { email: attendeeEmail, name: attendeeName, role: "CLIENT" },
-    });
+    // Find or create the user by email. Never overwrite an existing user's
+    // profile from webhook data.
+    const user =
+      (await prisma.user.findFirst({
+        where: { email: { equals: attendeeEmail, mode: "insensitive" } },
+      })) ??
+      (await prisma.user.create({
+        data: { email: attendeeEmail, name: attendeeName, role: "CLIENT" },
+      }));
 
     // Create/update booking record - payment removed from booking workflow
     const booking = await prisma.booking.upsert({

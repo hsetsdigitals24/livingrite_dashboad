@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, Filter } from "lucide-react";
 import { BookingLink } from "@/components/BookingLink";
+import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = {
   title: "Case Studies | LivingRite Care",
@@ -27,20 +28,21 @@ interface Service {
   title: string;
 }
 
+// Query the database directly. Fetching our own API over HTTP from a server
+// component depended on NEXT_PUBLIC_URL (unset -> localhost:3000), so the page
+// rendered empty in production.
+// JSON round-trip keeps the same serialized shape (ISO date strings) the page
+// previously received from the API.
+const serialize = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+
 async function getCaseStudies(serviceId?: string) {
   try {
-    const url = new URL(`${process.env.NEXT_PUBLIC_URL || "http://localhost:3000"}/api/case-studies`);
-    if (serviceId) {
-      url.searchParams.append("service", serviceId);
-    }
-    
-    const response = await fetch(url.toString(), {
-      next: { revalidate: 3600 }, // Cache for 1 hour
+    const caseStudies = await prisma.caseStudy.findMany({
+      where: { status: "APPROVED", ...(serviceId ? { serviceId } : {}) },
+      include: { service: true },
+      orderBy: [{ featured: "desc" }, { displayOrder: "asc" }, { createdAt: "desc" }],
     });
-
-    if (!response.ok) throw new Error("Failed to fetch case studies");
-    const data = await response.json();
-    return data.data || [];
+    return serialize(caseStudies);
   } catch (error) {
     console.error("Error fetching case studies:", error);
     return [];
@@ -49,15 +51,12 @@ async function getCaseStudies(serviceId?: string) {
 
 async function getServices() {
   try {
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_URL || "http://localhost:3000"}/api/services`,
-      {
-        next: { revalidate: 3600 },
-      }
-    );
-
-    if (!response.ok) throw new Error("Failed to fetch services");
-    return await response.json();
+    const services = await prisma.service.findMany({
+      where: { isActive: true },
+      select: { id: true, title: true },
+      orderBy: { createdAt: "asc" },
+    });
+    return serialize(services);
   } catch (error) {
     console.error("Error fetching services:", error);
     return [];
@@ -108,7 +107,7 @@ export default async function CaseStudiesPage({
           <div className="flex items-center gap-4 overflow-x-auto pb-2">
             <Filter className="w-5 h-5 text-gray-600 flex-shrink-0" />
             <Link
-              href="/case-studies"
+              href="/testimonials/case-studies"
               className={`px-4 py-2 rounded-full whitespace-nowrap transition-all ${
                 !selectedService
                   ? "bg-primary text-white"
@@ -120,7 +119,7 @@ export default async function CaseStudiesPage({
             {services.map((service: Service) => (
               <Link
                 key={service.id}
-                href={`/case-studies?service=${service.id}`}
+                href={`/testimonials/case-studies?service=${service.id}`}
                 className={`px-4 py-2 rounded-full whitespace-nowrap transition-all ${
                   selectedService?.id === service.id
                     ? "bg-primary text-white"
@@ -208,7 +207,7 @@ function CaseStudyCard({
   featured?: boolean;
 }) {
   return (
-    <Link href={`/case-studies/${caseStudy.slug}`}>
+    <Link href={`/testimonials/case-studies/${caseStudy.slug}`}>
       <div
         className={`group h-full bg-white rounded-lg overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-300 hover:-translate-y-2 ${
           featured ? "md:col-span-1 ring-2 ring-teal-600" : ""

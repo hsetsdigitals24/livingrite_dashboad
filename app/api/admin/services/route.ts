@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireRole } from '@/lib/api-auth';
 
 
 export const dynamic = 'force-dynamic';
@@ -92,6 +93,9 @@ function generateSlug(title: string): string {
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireRole('ADMIN');
+    if (auth.response) return auth.response;
+
     const services = await prisma.service.findMany({
       orderBy: { createdAt: 'desc' },
     });
@@ -106,8 +110,6 @@ export async function GET(req: NextRequest) {
       },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 }
 
@@ -117,6 +119,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireRole('ADMIN');
+    if (auth.response) return auth.response;
+
     const body = await req.json();
 
     // Validate required fields
@@ -204,7 +209,5 @@ export async function POST(req: NextRequest) {
       },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 }

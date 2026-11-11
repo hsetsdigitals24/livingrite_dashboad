@@ -58,8 +58,8 @@ export async function GET(
       );
     }
 
-    // Access control: Client can only see their own invoices
-    if (session.user.role === 'CLIENT' && invoice.clientId !== session.user.id) {
+    // Access control: admins see all; everyone else only their own invoices
+    if (session.user.role !== 'ADMIN' && invoice.clientId !== session.user.id) {
       return NextResponse.json(
         { error: 'Access denied' },
         { status: 403 }
@@ -82,9 +82,7 @@ export async function GET(
     });
   } catch (error) {
     console.error('Error generating invoice PDF:', error);
-    const message =
-      error instanceof Error ? error.message : 'Failed to generate PDF';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to generate PDF' }, { status: 500 });
   }
 }
 

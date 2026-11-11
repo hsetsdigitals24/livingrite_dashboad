@@ -38,9 +38,10 @@ export async function createInquiry(data: CreateInquiryInput) {
     },
   });
 
-  // Update user's conversion stage if still a PROSPECT
-  await prisma.user.update({
-    where: { id: data.userId },
+  // Advance the user's conversion stage only if they're still a PROSPECT —
+  // never move a booked/proposal/paying client back to INQUIRY.
+  await prisma.user.updateMany({
+    where: { id: data.userId, conversionStage: 'PROSPECT' },
     data: {
       conversionStage: 'INQUIRY',
       inquiryDate: new Date(),

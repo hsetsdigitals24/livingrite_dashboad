@@ -16,15 +16,17 @@ export async function POST(req: Request) {
   try {
     const rawBody = await req.text();
     const signature = req.headers.get("x-paystack-signature");
-    const secret = process.env.PAYSTACK_SECRET_KEY!;
+    const secret = process.env.PAYSTACK_SECRET_KEY;
+    if (!secret || !signature) {
+      return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+    }
 
-    // Verify signature
-    const computed = crypto
-      .createHmac("sha512", secret)
-      .update(rawBody)
-      .digest("hex");
-
-    if (signature !== computed) {
+    // Verify signature (constant-time comparison)
+    const computed = Buffer.from(
+      crypto.createHmac("sha512", secret).update(rawBody).digest("hex")
+    );
+    const provided = Buffer.from(signature);
+    if (computed.length !== provided.length || !crypto.timingSafeEqual(computed, provided)) {
       return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
     }
 
@@ -57,6 +59,39 @@ export async function POST(req: Request) {
           },
         },
       });
+
+      // Ignore duplicate deliveries for an already-settled payment.
+      if (payment && payment.status === "PAID") {
+        return NextResponse.json({ received: true });
+      }
+
+      // The amount is set client-side when using Paystack inline checkout, so
+      // never trust the reference alone — the amount and currency actually
+      // charged must match what we expect.
+      const expectedKobo = payment ? Math.round(payment.amount * 100) : 0;
+      if (
+        payment &&
+        (Number(data.amount) !== expectedKobo ||
+          (data.currency && payment.currency && data.currency !== payment.currency))
+      ) {
+        console.error("[Paystack Webhook] Amount/currency mismatch", {
+          reference: data.reference,
+          expectedKobo,
+          paidKobo: data.amount,
+          currency: data.currency,
+        });
+        await prisma.paymentAttempt.create({
+          data: {
+            paymentId: payment.id,
+            reference: data.reference,
+            amount: Number(data.amount) / 100,
+            status: "failed",
+            errorCode: "AMOUNT_MISMATCH",
+            errorMsg: `Expected ${expectedKobo} kobo, received ${data.amount}`,
+          },
+        });
+        return NextResponse.json({ received: true });
+      }
 
       if (payment) {
         const paidDate = new Date(data.paid_at || new Date());
@@ -211,9 +246,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error("[Paystack Webhook] Error processing webhook:", error);
-    const message =
-      error instanceof Error ? error.message : "Webhook processing failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
   }
 }
 

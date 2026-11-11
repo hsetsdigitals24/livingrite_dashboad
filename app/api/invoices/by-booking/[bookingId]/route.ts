@@ -13,6 +13,9 @@ export async function GET(
 ) {
   try {
     const session = await getServerSession(authOptions);
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const { bookingId } = await params;
 
     if (!bookingId) {
@@ -35,7 +38,7 @@ export async function GET(
     }
 
     // Check authorization - user must own the booking or be admin
-    if (session?.user?.id) {
+    {
       const booking = await prisma.booking.findUnique({
         where: { id: bookingId },
         select: { userId: true },

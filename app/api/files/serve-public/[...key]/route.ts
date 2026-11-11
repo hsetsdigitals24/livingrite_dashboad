@@ -22,10 +22,12 @@ export async function GET(
 
   const fileRecord = await prisma.file.findUnique({
     where: { id: fileId },
-    select: { data: true, mimeType: true },
+    select: { data: true, mimeType: true, patientId: true },
   });
 
-  if (!fileRecord || !fileRecord.data) {
+  // Patient documents are never public — they must go through the auth-gated
+  // /api/files/serve/[fileId] route. Respond 404 so ids can't be probed.
+  if (!fileRecord || !fileRecord.data || fileRecord.patientId) {
     return NextResponse.json({ error: 'File not found' }, { status: 404 });
   }
 
@@ -36,6 +38,8 @@ export async function GET(
       'Content-Type': fileRecord.mimeType,
       'Content-Length': String(buffer.length),
       'Cache-Control': 'public, max-age=300, s-maxage=300',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
     },
   });
 }

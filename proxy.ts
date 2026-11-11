@@ -74,6 +74,13 @@ export const proxy = withAuth(
           return true
         }
 
+        // Public booking pages (intake after scheduling, manage booking). This
+        // callback runs before the middleware body, so without this the
+        // "public" branch above is never reached for signed-out visitors.
+        if (pathname === "/client/booking" || pathname.startsWith("/client/booking/")) {
+          return true
+        }
+
         // Require token for all other protected routes
         return !!token
       },

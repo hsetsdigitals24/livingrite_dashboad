@@ -68,6 +68,8 @@
     "@types/paystack__inline-js": "^1.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.1.6",
     "prisma": "^5.22.0",
     "tailwindcss": "^4.1.18",
     "tsx": "^4.7.0",

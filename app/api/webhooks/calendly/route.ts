@@ -15,8 +15,14 @@ function getInviteeId(uri?: string): string | null {
 function verifySignature(rawBody: string, header: string | null): boolean {
   const signingKey = process.env.CALENDLY_WEBHOOK_SIGNING_KEY;
   if (!signingKey) {
-    console.warn("CALENDLY_WEBHOOK_SIGNING_KEY not set — skipping signature verification");
-    return true;
+    // Only tolerate a missing key in local development. In production an
+    // unsigned webhook would let anyone create or cancel bookings.
+    if (process.env.NODE_ENV !== "production") {
+      console.warn("CALENDLY_WEBHOOK_SIGNING_KEY not set — skipping signature verification (dev only)");
+      return true;
+    }
+    console.error("CALENDLY_WEBHOOK_SIGNING_KEY not set — rejecting Calendly webhook");
+    return false;
   }
   if (!header) return false;
 
@@ -26,6 +32,10 @@ function verifySignature(rawBody: string, header: string | null): boolean {
   const timestamp = parts["t"];
   const signature = parts["v1"];
   if (!timestamp || !signature) return false;
+
+  // Reject stale deliveries to limit replay (Calendly recommends 3 minutes).
+  const ageMs = Date.now() - Number(timestamp) * 1000;
+  if (!Number.isFinite(ageMs) || Math.abs(ageMs) > 3 * 60 * 1000) return false;
 
   const expected = crypto
     .createHmac("sha256", signingKey)
@@ -70,7 +80,7 @@ export async function POST(req: NextRequest) {
 
 async function handleInviteeCreated(payload: any) {
   const inviteeId = getInviteeId(payload?.uri);
-  const email = payload?.email || null;
+  const email: string | null = payload?.email?.trim().toLowerCase() || null;
   const name = payload?.name || null;
   const timezone = payload?.timezone || null;
 
@@ -89,11 +99,22 @@ async function handleInviteeCreated(payload: any) {
   const scheduledAt = startTime ? new Date(startTime) : new Date();
 
   try {
-    const user = await prisma.user.upsert({
-      where: { email },
-      update: { name },
-      create: { email, name, role: "CLIENT" },
-    });
+    // Find or create the user by email. Never overwrite an existing user's
+    // profile (e.g. an admin's or caregiver's name) from webhook data.
+    const user =
+      (await prisma.user.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+      })) ??
+      (await prisma.user.create({
+        data: { email, name, role: "CLIENT", conversionStage: "CONSULTATION_BOOKED" },
+      }));
+
+    if (user.conversionStage === "PROSPECT" || user.conversionStage === "INQUIRY") {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { conversionStage: "CONSULTATION_BOOKED" },
+      });
+    }
 
     const booking = await prisma.booking.upsert({
       where: { calcomId: inviteeId },

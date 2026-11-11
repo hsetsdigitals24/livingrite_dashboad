@@ -78,17 +78,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Check if payment already exists and is pending/paid
-    if (booking.payment) {
-      if (
-        booking.payment.status === 'PAID' ||
-        booking.payment.status === 'PENDING'
-      ) {
-        return NextResponse.json(
-          { error: `Payment already ${booking.payment.status.toLowerCase()}` },
-          { status: 400 }
-        );
-      }
+    // Block only settled payments. A PENDING payment is one whose checkout was
+    // started but not completed (e.g. the popup was closed) — allow a retry
+    // with a fresh reference instead of leaving the client stuck.
+    if (booking.payment && booking.payment.status !== 'PENDING' && booking.payment.status !== 'FAILED') {
+      return NextResponse.json(
+        { error: `Payment already ${booking.payment.status.toLowerCase()}` },
+        { status: 400 }
+      );
+    }
+    if (booking.invoice.status === 'PAID' || booking.invoice.status === 'CANCELLED') {
+      return NextResponse.json(
+        { error: `Invoice is ${booking.invoice.status.toLowerCase()}` },
+        { status: 400 }
+      );
     }
 
     // Use invoice amount as source of truth
@@ -163,8 +166,6 @@ export async function POST(req: NextRequest) {
     );
   } catch (error) {
     console.error('Error initiating payment:', error);
-    const message =
-      error instanceof Error ? error.message : 'Failed to initiate payment';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to initiate payment' }, { status: 500 });
   }
 }

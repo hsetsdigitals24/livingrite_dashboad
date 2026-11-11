@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { client } from '@/sanity/lib/client'
 import { sendEmail } from '@/lib/email'
+import { requireRole } from '@/lib/api-auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,6 +52,11 @@ export async function POST(req: NextRequest) {
         { error: 'Author name must be between 2 and 100 characters' },
         { status: 400 }
       )
+    }
+
+    const post = await client.fetch(`*[_type == "post" && _id == $postId][0]._id`, { postId: body.postId })
+    if (!post) {
+      return NextResponse.json({ error: 'Post not found' }, { status: 404 })
     }
 
     // Create comment document in Sanity
@@ -111,6 +117,9 @@ export async function POST(req: NextRequest) {
  */
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireRole('ADMIN')
+    if (auth.response) return auth.response
+
     const postId = req.nextUrl.searchParams.get('postId')
     const status = req.nextUrl.searchParams.get('status') || 'pending' // pending, approved, flagged
 
@@ -121,7 +130,7 @@ export async function GET(req: NextRequest) {
       )
     }
 
-    let query = `*[_type == "comment" && post._ref == "${postId}"`
+    let query = `*[_type == "comment" && post._ref == $postId`
 
     if (status === 'pending') {
       query += ` && isApproved == false && flagged == false`
@@ -133,7 +142,7 @@ export async function GET(req: NextRequest) {
 
     query += `] | order(timestamp desc) { _id, author, email, content, timestamp, likes, isVerified, isApproved, flagged }`
 
-    const comments = await client.fetch(query)
+    const comments = await client.fetch(query, { postId })
 
     return NextResponse.json({ comments }, { status: 200 })
   } catch (error) {

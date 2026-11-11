@@ -1,24 +1,20 @@
 import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import { sendCancellationEmail } from '@/lib/email';
-
+import { findAccessibleBooking } from '@/lib/booking-access';
 
 export async function POST(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: Promise<{ bookingId: string }> }
 ) {
   try {
     const { bookingId } = await params;
+    const session = await getServerSession(authOptions);
 
-    // Find the booking by calcomId or internal id
-    const booking = await prisma.booking.findFirst({
-      where: {
-        OR: [
-          { calcomId: bookingId },
-          { id: bookingId },
-        ],
-      },
-    });
+    // Owner/admin by any id, or anyone holding the provider booking id.
+    const booking = await findAccessibleBooking(bookingId, session);
 
     if (!booking) {
       return NextResponse.json(
@@ -27,11 +23,23 @@ export async function POST(
       );
     }
 
-    // External cancellation handled via webhook from Cal.com/booking provider.
-    // If you need to call Cal.com API to cancel, implement that here and use
-    // `process.env.CALCOM_API_KEY` and the Cal.com cancellation endpoint.
+    if (booking.status === 'CANCELLED') {
+      return NextResponse.json(
+        { error: 'Booking is already cancelled' },
+        { status: 409 }
+      );
+    }
 
-    // Update booking status
+    if (booking.status === 'COMPLETED') {
+      return NextResponse.json(
+        { error: 'Completed bookings cannot be cancelled' },
+        { status: 409 }
+      );
+    }
+
+    // NOTE: this only updates our record. The event still exists in the
+    // scheduling provider (Calendly) until it is cancelled there too.
+
     const updatedBooking = await prisma.booking.update({
       where: { id: booking.id },
       data: {

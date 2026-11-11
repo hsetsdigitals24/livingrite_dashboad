@@ -10,7 +10,7 @@ import { Send, MessageCircle, ThumbsUp, Flag, Reply } from 'lucide-react'
 interface Comment {
   _id: string
   author: string
-  email: string
+  email?: string
   content: string
   timestamp: string
   likes: number

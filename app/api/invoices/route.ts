@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { InvoiceStatus } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,11 +17,16 @@ export async function GET(req: NextRequest) {
     const searchParams = req.nextUrl.searchParams;
     const status = searchParams.get('status');
     const page = Math.max(1, parseInt(searchParams.get('page') || '1'));
-    const limit = Math.min(50, parseInt(searchParams.get('limit') || '20'));
+    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '20') || 20));
     const skip = (page - 1) * limit;
 
     const where: any = {};
-    if (status) where.status = status;
+    if (status) {
+      if (!Object.values(InvoiceStatus).includes(status as InvoiceStatus)) {
+        return NextResponse.json({ error: 'Invalid status filter' }, { status: 400 });
+      }
+      where.status = status;
+    }
 
     // Non-admin users can only see their own invoices
     if (session.user.role !== 'ADMIN') {
@@ -90,10 +97,17 @@ export async function POST(req: NextRequest) {
     const amountNum = parseFloat(amount);
     const taxNum = parseFloat(tax) || 0;
     const discountNum = parseFloat(discount) || 0;
+    if (taxNum < 0 || discountNum < 0) {
+      return NextResponse.json({ error: 'Tax and discount cannot be negative' }, { status: 400 });
+    }
     const totalAmount = amountNum + taxNum - discountNum;
+    if (totalAmount <= 0) {
+      return NextResponse.json({ error: 'Discount cannot exceed the invoice amount' }, { status: 400 });
+    }
 
-    // Generate invoice number
-    const invoiceNumber = `INV-${new Date().toISOString().split('T')[0]}-${Date.now().toString().slice(-5)}`;
+    // Generate invoice number (random suffix avoids collisions when two
+    // invoices are created in the same instant)
+    const invoiceNumber = `INV-${new Date().toISOString().split('T')[0]}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
     const dueAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
     // Use first service for legacy serviceId field

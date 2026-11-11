@@ -32,8 +32,12 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
+    // Internal staff notes are only visible to admins.
     const comments = await prisma.ticketComment.findMany({
-      where: { ticketId: id },
+      where: {
+        ticketId: id,
+        ...(session.user.role !== "ADMIN" ? { isInternal: false } : {}),
+      },
       include: {
         author: {
           select: { id: true, name: true, email: true, image: true },
@@ -101,7 +105,8 @@ export async function POST(
         ticketId: id,
         authorId: session.user.id,
         content: body.content,
-        isInternal: body.isInternal || false,
+        // Only staff can create internal notes.
+        isInternal: session.user.role === "ADMIN" ? Boolean(body.isInternal) : false,
       },
       include: {
         author: {

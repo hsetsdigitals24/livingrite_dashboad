@@ -1,9 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
-import { use } from "react";
 
 export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }) {
-    const { password, confirmPassword } = await request.json();
+    const { password, confirmPassword } = await request.json().catch(() => ({}));
     // console.log("Received password reset request with token:", await params.then(p => p.token));
 
 
@@ -58,8 +57,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
             );
         }
 
-        // Hash the new password
-        const hashedPassword = await bcrypt.hash(password, 10);
+        // Hash the new password (same cost factor as registration)
+        const hashedPassword = await bcrypt.hash(password, 12);
 
         // Find the user by email
         const user = await prisma.user.findUnique({
@@ -73,16 +72,27 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
             );
         }
 
-        // Update user's password
+        // Consume the token atomically so it can't be used twice concurrently,
+        // then update the password. Following an emailed link also proves
+        // ownership of the address, so mark it verified.
+        const consumed = await prisma.passwordResetToken.updateMany({
+            where: { id: resetToken.id, isUsed: false },
+            data: { isUsed: true },
+        });
+        if (consumed.count === 0) {
+            return new Response(
+                JSON.stringify({ error: "This reset token has already been used" }),
+                { status: 400, headers: { "Content-Type": "application/json" } }
+            );
+        }
+
         await prisma.user.update({
             where: { id: user.id },
-            data: { password: hashedPassword },
-        });
-
-        // Mark the token as used
-        await prisma.passwordResetToken.update({
-            where: { id: resetToken.id },
-            data: { isUsed: true },
+            data: {
+                password: hashedPassword,
+                emailVerifiedFlag: true,
+                emailVerified: user.emailVerified ?? new Date(),
+            },
         });
 
         return new Response(

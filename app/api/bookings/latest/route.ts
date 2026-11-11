@@ -1,10 +1,14 @@
 import { prisma } from '@/lib/prisma';
+import { requireRole } from '@/lib/api-auth';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireRole('ADMIN');
+    if (auth.response) return auth.response;
+
     const email = req.nextUrl.searchParams.get('email');
 
     if (!email) {

@@ -41,6 +41,8 @@ export async function GET(
       'Content-Type': fileRecord.mimeType,
       'Content-Length': String(buffer.length),
       'Cache-Control': 'private, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
     },
   });
 }

@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
         }),
         prisma.patientCaregiverAssignment.findUnique({
           where: { patientId_caregiverId: { patientId, caregiverId } },
-          select: { id: true },
+          select: { id: true, unassignedAt: true },
         }),
         prisma.conversation.findUnique({
           where: {
@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!caregiverAssignment) {
+    if (!caregiverAssignment || caregiverAssignment.unassignedAt) {
       return NextResponse.json(
         {
           error:
@@ -133,8 +133,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(message, { status: 201 });
   } catch (error) {
     console.error('Error sending message:', error);
-    const message =
-      error instanceof Error ? error.message : 'Failed to send message';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to send message' }, { status: 500 });
   }
 }

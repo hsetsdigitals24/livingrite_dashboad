@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { notFound } from "next/navigation";
 import { BookingLink } from "@/components/BookingLink";
+import { prisma } from "@/lib/prisma";
 
 interface CaseStudy {
   id: string;
@@ -31,18 +32,19 @@ interface CaseStudy {
   createdAt: string;
 }
 
+// Query the database directly instead of fetching our own API over HTTP
+// (which depended on NEXT_PUBLIC_URL and fell back to localhost:3000).
+const serialize = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+
 async function getCaseStudy(slug: string): Promise<CaseStudy | null> {
   try {
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_URL || "http://localhost:3000"}/api/case-studies/${slug}`,
-      {
-        next: { revalidate: 3600 },
-      }
-    );
-
-    if (!response.ok) return null;
-    const data = await response.json();
-    return data.data;
+    const caseStudy = await prisma.caseStudy.findUnique({
+      where: { slug },
+      include: { service: true },
+    });
+    // Public page: only approved case studies are visible.
+    if (!caseStudy || caseStudy.status !== "APPROVED") return null;
+    return serialize(caseStudy) as unknown as CaseStudy;
   } catch (error) {
     console.error("Error fetching case study:", error);
     return null;
@@ -54,20 +56,17 @@ async function getRelatedCaseStudies(
   serviceId?: string
 ): Promise<CaseStudy[]> {
   try {
-    const url = new URL(
-      `${process.env.NEXT_PUBLIC_URL || "http://localhost:3000"}/api/case-studies`
-    );
-    if (serviceId) {
-      url.searchParams.append("service", serviceId);
-    }
-
-    const response = await fetch(url.toString(), {
-      next: { revalidate: 3600 },
+    const caseStudies = await prisma.caseStudy.findMany({
+      where: {
+        status: "APPROVED",
+        slug: { not: currentSlug },
+        ...(serviceId ? { serviceId } : {}),
+      },
+      include: { service: true },
+      orderBy: [{ featured: "desc" }, { displayOrder: "asc" }, { createdAt: "desc" }],
+      take: 3,
     });
-
-    if (!response.ok) return [];
-    const data = await response.json();
-    return (data.data || []).filter((cs: CaseStudy) => cs.slug !== currentSlug).slice(0, 3);
+    return serialize(caseStudies) as unknown as CaseStudy[];
   } catch (error) {
     console.error("Error fetching related case studies:", error);
     return [];
@@ -125,7 +124,7 @@ export default async function CaseStudyPage({
       <div className="bg-gray-50 border-b border-gray-200">
         <div className="container mx-auto px-4 md:px-8 py-6">
           <Link
-            href="testimonials/case-studies"
+            href="/testimonials/case-studies"
             className="inline-flex items-center gap-2 text-teal-600 hover:text-teal-700 font-medium mb-4"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -133,7 +132,7 @@ export default async function CaseStudyPage({
           </Link>
           <nav className="text-sm text-gray-600">
             <span>
-              <Link href="testimonials/case-studies" className="hover:text-teal-600">
+              <Link href="/testimonials/case-studies" className="hover:text-teal-600">
                 Case Studies
               </Link>
               {" / "}
@@ -396,7 +395,7 @@ export default async function CaseStudyPage({
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {relatedCaseStudies.map((relatedCS) => (
-                <Link key={relatedCS.id} href={`/case-studies/${relatedCS.slug}`}>
+                <Link key={relatedCS.id} href={`/testimonials/case-studies/${relatedCS.slug}`}>
                   <div className="group bg-white rounded-lg shadow-md hover:shadow-xl transition-all duration-300 hover:-translate-y-2 h-full overflow-hidden">
                     <div className="relative h-40 bg-gray-200">
                       {relatedCS.heroImage ? (

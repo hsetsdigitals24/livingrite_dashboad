@@ -19,7 +19,8 @@ export default function ManageBooking() {
         alert('Booking cancelled successfully');
         setBookingId('');
       } else {
-        alert('Failed to cancel booking');
+        const data = await response.json().catch(() => ({}));
+        alert(data.error || 'Failed to cancel booking');
       }
     } catch (error) {
       console.error('Error:', error);

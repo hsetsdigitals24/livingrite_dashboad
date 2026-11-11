@@ -26,7 +26,7 @@ const ForgotPasswordPage = () => {
             const data = await response.json();
 
             if (response.ok) {
-                setMessage(`Password reset link has been sent to ${email}. Please check your email.`);
+                setMessage(data.message || "If an account exists for that email, a password reset link has been sent.");
                 setEmail("");
             } else {
                 setError(data.error || "Failed to send password reset email");

@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
+import crypto from 'crypto';
+import { requireRole } from '@/lib/api-auth';
 
 
 // Generate a random 12-character alphanumeric code
@@ -8,13 +9,16 @@ function generateCode(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   let code = '';
   for (let i = 0; i < 12; i++) {
-    code += chars.charAt(Math.floor(Math.random() * chars.length));
+    code += chars.charAt(crypto.randomInt(chars.length));
   }
   return code;
 }
 
 export async function GET() {
   try {
+    const auth = await requireRole('ADMIN');
+    if (auth.response) return auth.response;
+
     const codes = await prisma.adminSignupCode.findMany({
       select: {
         id: true,
@@ -41,17 +45,14 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { expiryDays = 30 } = body;
+    const auth = await requireRole('ADMIN');
+    if (auth.response) return auth.response;
+    const { session } = auth;
 
-    // Get current session to know who is creating this code
-    const session = await getServerSession();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const body = await req.json().catch(() => ({}));
+    const parsedDays = Number(body?.expiryDays ?? 30);
+    const expiryDays =
+      Number.isFinite(parsedDays) && parsedDays > 0 ? Math.min(parsedDays, 365) : 30;
 
     // Generate unique code
     let code = generateCode();
@@ -74,7 +75,7 @@ export async function POST(req: NextRequest) {
       data: {
         code,
         expiresAt,
-        createdBy: session.user.email,
+        createdBy: session.user.email || session.user.id,
       },
       select: {
         id: true,

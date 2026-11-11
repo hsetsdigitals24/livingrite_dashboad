@@ -25,9 +25,22 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Get all bookings for the caregiver's clients
+    // Caregivers only see bookings for patients actively assigned to them;
+    // admins see everything.
+    const scope =
+      session.user.role === 'ADMIN'
+        ? {}
+        : {
+            patient: {
+              caregivers: {
+                some: { caregiverId: session.user.id, unassignedAt: null },
+              },
+            },
+          };
+
     const bookings = await prisma.booking.findMany({
       where: {
+        ...scope,
         status: {
           in: ['SCHEDULED', 'COMPLETED'],
         },

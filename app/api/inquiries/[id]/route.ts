@@ -6,8 +6,7 @@ import {
   disqualifyInquiry,
   convertInquiryToBooking,
 } from '@/lib/inquiry';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { requireRole } from '@/lib/api-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +19,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireRole('ADMIN');
+    if (auth.response) return auth.response;
+
     const { id } = await params;
     const inquiry = await getInquiryById(id);
 
@@ -49,13 +51,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json(
-        { error: 'Authentication required' },
-        { status: 401 }
-      );
-    }
+    const auth = await requireRole('ADMIN');
+    if (auth.response) return auth.response;
 
     const body = await req.json();
     let { id } = await params;

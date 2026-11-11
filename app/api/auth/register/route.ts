@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { sendSignupAcknowledgementEmail, sendVerificationEmail } from "@/lib/email"
 import { z } from "zod"
 import crypto from "crypto"
+import { issuePasswordReset } from "@/lib/password-reset"
 
 
 export const dynamic = 'force-dynamic'
@@ -21,12 +22,14 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
 
-    const { email, password, name, role, verificationCode, title } = registerSchema.parse(body)
+    const parsed = registerSchema.parse(body)
+    const { password, name, role, verificationCode, title } = parsed
+    const email = parsed.email.trim().toLowerCase()
 
     // Verify caregiver is on allow list
     if (role === "CAREGIVER") {
-      const allowListEntry = await prisma.caregiverAllowList.findUnique({
-        where: { email },
+      const allowListEntry = await prisma.caregiverAllowList.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
       })
 
       if (!allowListEntry || allowListEntry.status !== "APPROVED") {
@@ -79,15 +82,48 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
+    const existingUser = await prisma.user.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
     })
-    
+
     if (existingUser) {
+      // Accounts created automatically (from a booking or the contact form)
+      // have no password. Rather than blocking signup forever — or letting
+      // whoever registers first take the account over — email the owner a
+      // link to set their password.
+      if (!existingUser.password && existingUser.role === "CLIENT" && role === "CLIENT") {
+        try {
+          await issuePasswordReset(email)
+        } catch (err) {
+          console.error("Failed to send set-password email:", err)
+        }
+        return NextResponse.json(
+          {
+            error:
+              "An account already exists for this email (created when you booked or contacted us). We've emailed you a link to set your password.",
+          },
+          { status: 409 }
+        )
+      }
       return NextResponse.json(
         { error: "User already exists" },
         { status: 409 }
       )
+    }
+
+    // Claim the admin signup code atomically so two registrations can't both
+    // use the same single-use code.
+    if (role === "ADMIN" && verificationCode) {
+      const claimed = await prisma.adminSignupCode.updateMany({
+        where: { code: verificationCode, isUsed: false, expiresAt: { gt: new Date() } },
+        data: { isUsed: true, usedBy: email, usedAt: new Date() },
+      })
+      if (claimed.count === 0) {
+        return NextResponse.json(
+          { error: "Signup code has already been used" },
+          { status: 400 }
+        )
+      }
     }
     
     const hashedPassword = await hash(password, 12)
@@ -108,18 +144,6 @@ export async function POST(request: NextRequest) {
         data: {
           userId: user.id,
           title: title as "RN" | "DR",
-        },
-      })
-    }
-    
-    // Mark the admin signup code as used
-    if (role === "ADMIN" && verificationCode) {
-      await prisma.adminSignupCode.update({
-        where: { code: verificationCode },
-        data: {
-          isUsed: true,
-          usedBy: email,
-          usedAt: new Date(),
         },
       })
     }
@@ -148,6 +172,7 @@ export async function POST(request: NextRequest) {
         
     return NextResponse.json(userWithoutPassword, { status: 201 })
   } catch (error) {
+    if (!(error instanceof z.ZodError)) console.error("Registration error:", error)
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Invalid input", details: error.errors },

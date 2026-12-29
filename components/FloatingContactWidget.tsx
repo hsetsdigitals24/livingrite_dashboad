@@ -4,6 +4,7 @@ import { useState } from "react";
 import { X, MessageCircle } from "lucide-react";
 import { WhatsAppButton } from "./WhatsAppButton";
 import { ClickToCallButton } from "./ClickToCallButton";
+import { SEO_CONFIG } from "@/lib/seo-config";
 import { BusinessHoursIndicator } from "./BusinessHoursIndicator";
 
 interface FloatingContactWidgetProps {
@@ -16,8 +17,8 @@ interface FloatingContactWidgetProps {
 }
  
 export function FloatingContactWidget({
-  whatsappPhone = process.env.NEXT_PUBLIC_WHATSAPP_PHONE || "+1234567890",
-  callPhone = process.env.NEXT_PUBLIC_CALL_PHONE || "+1234567890",
+  whatsappPhone = SEO_CONFIG.contact.whatsapp,
+  callPhone = SEO_CONFIG.contact.phone,
   timezone = process.env.NEXT_PUBLIC_BUSINESS_TIMEZONE || "Africa/Lagos",
   responseTime = "15 minutes",
   whatsappMessage = "Hi! I'd like to inquire about your services.",

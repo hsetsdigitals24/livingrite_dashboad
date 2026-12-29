@@ -1,3 +1,4 @@
+import { SEO_CONFIG } from "@/lib/seo-config";
 import { Button } from "@/components/ui/button";
 import { ArrowUpRightFromCircle, CheckCircle, Phone, Sparkles } from "lucide-react";
 import { BookingLink } from "@/components/BookingLink";
@@ -79,7 +80,7 @@ export function CTABanner() {
                     </span>
                   </Button>
                 </BookingLink>
-                <a href="tel:+234" className="group/btn">
+                <a href={`tel:${SEO_CONFIG.contact.phone}`} className="group/btn">
                   <Button
                     size="lg"
                     variant="outline"

@@ -12,6 +12,7 @@ import {
   MapPin,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { SEO_CONFIG } from "@/lib/seo-config";
 
 const footerLinks = {
   services: [
@@ -85,7 +86,7 @@ export function Footer() {
               </div>
               <div className="flex items-center gap-3">
                 <Phone className="h-5 w-5 shrink-0 text-primary" />
-                <span className="text-gray-900">+234 810 683 4519</span>
+                <span className="text-gray-900">{SEO_CONFIG.contact.phoneDisplay}</span>
               </div>
               <div className="flex items-center gap-3">
                 <Mail className="h-5 w-5 shrink-0 text-primary" />
@@ -170,7 +171,7 @@ export function Footer() {
           <div className="flex items-center gap-4">
             <Link
               target="_target"
-              href={`https://www.facebook.com/${process.env.NEXT_PUBLIC_FACEBOOK}`}
+              href={SEO_CONFIG.socialUrls.facebook}
               className="w-10 h-10 rounded-full bg-gray-800 hover:bg-primary/20 hover:text-primary flex items-center justify-center transition-all duration-300 text-gray-400"
               aria-label="Facebook"
             >
@@ -178,7 +179,7 @@ export function Footer() {
             </Link>
             <Link
               target="_target"
-              href={`https://www.instagram.com/${process.env.NEXT_PUBLIC_INSTAGRAM}`}
+              href={SEO_CONFIG.socialUrls.instagram}
               className="w-10 h-10 rounded-full bg-gray-800 hover:bg-primary/20 hover:text-primary flex items-center justify-center transition-all duration-300 text-gray-400"
               aria-label="Instagram"
             >
@@ -186,7 +187,7 @@ export function Footer() {
             </Link>
             <Link
               target="_target"
-              href={`https://www.linkedin.com/company/${process.env.NEXT_PUBLIC_LINKEDIN}`}
+              href={SEO_CONFIG.socialUrls.linkedin}
               className="w-10 h-10 rounded-full bg-gray-800 hover:bg-primary/20 hover:text-primary flex items-center justify-center transition-all duration-300 text-gray-400"
               aria-label="LinkedIn"
             >

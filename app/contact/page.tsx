@@ -1,5 +1,6 @@
 import { ContactForm } from '@/components/forms/ContactForm'
 import { CTABanner } from '@/components/cta-banner'
+import { SEO_CONFIG } from '@/lib/seo-config'
 import { Mail, Phone, MapPin, Clock, MessageCircle, Zap, Users, Heart, DollarSign, Handshake, Globe } from 'lucide-react'
 
 export const metadata = {
@@ -42,7 +43,7 @@ export default function ContactPage() {
 							{
 								icon: Phone,
 								title: 'Call Us',
-								details: '+234 (0) 800 123 4567',
+								details: SEO_CONFIG.contact.phoneDisplay,
 								subtext: 'Available 24/7 for emergencies',
 								color: 'from-blue-500 to-blue-600',
 							},

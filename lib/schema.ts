@@ -1,5 +1,7 @@
 // lib/schema.ts - Schema.org structured data generators
 
+import { SEO_CONFIG } from '@/lib/seo-config';
+
 export function generateOrganizationSchema() {
   return {
     '@context': 'https://schema.org',
@@ -12,14 +14,14 @@ export function generateOrganizationSchema() {
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'Customer Support',
-      telephone: '+23478106834519',
+      telephone: SEO_CONFIG.contact.phone,
       email: 'support@livingritecare.com',
     },
     sameAs: [
-      'https://www.facebook.com/livingrite',
+      SEO_CONFIG.socialUrls.facebook,
       'https://www.twitter.com/livingrite',
-      'https://www.linkedin.com/company/livingrite',
-      'https://www.instagram.com/livingrite',
+      SEO_CONFIG.socialUrls.linkedin,
+      SEO_CONFIG.socialUrls.instagram,
     ],
     address: {
       '@type': 'PostalAddress',
@@ -74,7 +76,7 @@ export function generateLocalBusinessSchema() {
     name: 'LivingRite Care',
     image: 'https://livingritecare.com/icon.png',
     description: 'Home healthcare professionals in Lagos, Nigeria',
-    telephone: '+23478106834519',
+    telephone: SEO_CONFIG.contact.phone,
     email: 'support@livingritecare.com',
     url: 'https://livingritecare.com',
     priceRange: '₦₦₦',

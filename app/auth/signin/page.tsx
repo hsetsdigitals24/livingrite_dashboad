@@ -155,7 +155,7 @@ export default function SignIn() {
                     htmlFor="password"
                     className="block text-sm font-semibold text-gray-900"
                   >
-                    Password
+                    Password 
                   </label>
                   <Link
                     href="/auth/reset-password"

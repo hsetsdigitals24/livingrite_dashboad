@@ -34,7 +34,7 @@ const organizationSchema = {
   "description": "Professional home healthcare services in Nigeria",
   "contactPoint": {
     "@type": "ContactPoint",
-    "telephone": "+234-703-593-2851",
+    "telephone": "+2348106834519",
     "contactType": "Customer Service",
     "email": "livingritecare@gmail.com",
   },
@@ -63,7 +63,7 @@ const faqCategories: FaqCategory[] = [
     faqs: [
       {
         q: "How do I book a consultation with Livingrite Care?",
-        a: "You can book a free 30-minute consultation from our website through this link. You can also contact us on WhatsApp at +234 703 593 2851 or +234 810 683 4519.",
+        a: "You can book a free 30-minute consultation from our website through this link. You can also contact us on WhatsApp at +234 810 683 4519.",
         keywords: ["booking", "consultation", "contact", "free"],
       },
       {
@@ -348,7 +348,7 @@ function CategoryCta() {
       <p className="mb-6">Our team is here to help. Get in touch for personalized support.</p>
       <div className="flex flex-col sm:flex-row gap-4 justify-center">
         <a
-          href="https://wa.me/+2347035932851"
+          href="https://wa.me/2348106834519"
           className="inline-block bg-primary text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-500 transition"
         >
           WhatsApp Us
@@ -534,7 +534,7 @@ export default function FAQsPage() {
               <h3 className="font-bold text-lg text-white mb-2">Still have questions?</h3>
               <p className="text-sm text-white mb-4">Our team is ready to help with any additional questions or concerns.</p>
               <a
-                href="https://wa.me/+2347035932851"
+                href="https://wa.me/2348106834519"
                 className="inline-block text-sm bg-white text-primary px-4 py-2 rounded-lg hover:bg-blue-50 transition font-medium"
               >
                 Contact via WhatsApp

@@ -11,11 +11,18 @@ export const SEO_CONFIG = {
     instagram: 'livingrite_care',
     linkedin: 'company/livingrite-care', 
   },
+
+  socialUrls: {
+    facebook: 'https://www.facebook.com/share/1FbViowBXY/',
+    instagram: 'https://www.instagram.com/livingrite_care',
+    linkedin: 'https://www.linkedin.com/company/livingrite-care/',
+  },
   
   contact: {
-    phone: '+23478106834519',
+    phone: '+2348106834519',
+    phoneDisplay: '+234 810 683 4519',
     email: 'support@livingritecare.com',
-    whatsapp: '+23478106834519',
+    whatsapp: '+2348106834519',
   },
   
   location: {
